@@ -3,6 +3,8 @@
 A small Windows tray app that switches audio presets (output + microphone) and shows the battery of a
 Yealink headset connected through the Yealink BT51 USB dongle.
 
+![Tray icons](docs/tray-icons.png)
+
 ## Features
 
 - **Presets.** Each preset pairs an output device with a microphone, for example "headset for everything",
@@ -17,6 +19,18 @@ Yealink headset connected through the Yealink BT51 USB dongle.
   No Yealink software needs to be running.
 - Right-click menu: presets, manual output and microphone choice, start with Windows, Windows sound
   settings, About.
+
+![Tray menu](docs/menu.png)
+
+After a double-click switch:
+
+![Status popup](docs/popup.png)
+
+Presets window (right-click the tray icon → **Presets…**):
+
+![Presets window](docs/presets.png)
+
+![About window](docs/about.png)
 
 ## Requirements
 

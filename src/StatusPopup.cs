@@ -28,7 +28,9 @@ namespace YealinkTray
             StartPosition = FormStartPosition.Manual;
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            // Padding only offsets docked controls, so the label is placed inside it by hand.
             Padding = new Padding(S(9), S(6), S(9), S(7));
+            label.Location = new Point(Padding.Left, Padding.Top);
             Controls.Add(label);
             hideTimer.Tick += delegate { hideTimer.Stop(); Hide(); };
             Click += delegate { Hide(); };

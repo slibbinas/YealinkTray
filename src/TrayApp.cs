@@ -30,6 +30,8 @@ namespace YealinkTray
                 if (!created) return 0;
                 SetProcessDPIAware();
                 Application.EnableVisualStyles();
+                // GDI text (TextRenderer) like native Windows controls; the GDI+ default spaces words unevenly.
+                Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new TrayApp());
             }
             return 0;
