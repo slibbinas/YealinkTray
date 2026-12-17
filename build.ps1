@@ -7,8 +7,8 @@ $bin = Join-Path $root 'bin'
 $exe = Join-Path $bin 'YealinkTray.exe'
 $ico = Join-Path $bin 'YealinkTray.ico'
 $src = Get-ChildItem (Join-Path $root 'src') -Filter *.cs | ForEach-Object { $_.FullName }
-$refs = '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
-    "/resource:$root\res\headset.png,headset.png", "/resource:$root\res\laptop.png,laptop.png"
+$refs = @('/r:System.Windows.Forms.dll', '/r:System.Drawing.dll') +
+    (Get-ChildItem (Join-Path $root 'res') -Filter *.png | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" })
 
 Get-Process YealinkTray -ErrorAction SilentlyContinue | Stop-Process -Force
 New-Item -ItemType Directory -Force $bin | Out-Null

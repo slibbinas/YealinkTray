@@ -27,7 +27,7 @@ namespace YealinkTray
         {
             public TableLayoutPanel Panel;
             public TextBox Name;
-            public ComboBox Render, Capture;
+            public ComboBox Render, Capture, Glyph, Tint;
             public CheckBox Cycle;
         }
 
@@ -166,13 +166,76 @@ namespace YealinkTray
             return c;
         }
 
+        // Owner-drawn picker: each item is drawn with a picture in front of its text.
+        ComboBox PictureCombo(object[] items, object selected, int width, Action<Graphics, object, Rectangle> drawPicture)
+        {
+            var c = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                DrawMode = DrawMode.OwnerDrawFixed,
+                ItemHeight = S(24),
+                Width = S(width),
+                Margin = new Padding(0, S(4), S(8), S(4))
+            };
+            c.Items.AddRange(items);
+            c.SelectedItem = selected;
+            c.DrawItem += delegate(object s, DrawItemEventArgs e)
+            {
+                e.DrawBackground();
+                if (e.Index < 0) return;
+                object item = c.Items[e.Index];
+                int box = S(18);
+                var pic = new Rectangle(e.Bounds.X + S(4), e.Bounds.Y + (e.Bounds.Height - box) / 2, box, box);
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                drawPicture(e.Graphics, item, pic);
+                var text = new Rectangle(pic.Right + S(8), e.Bounds.Y, e.Bounds.Right - pic.Right - S(8), e.Bounds.Height);
+                TextRenderer.DrawText(e.Graphics, item.ToString(), c.Font, text, e.ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            };
+            return c;
+        }
+
+        sealed class GlyphItem
+        {
+            public Glyph Glyph;
+            public override string ToString() { return Icons.GlyphLabel(Glyph); }
+        }
+
+        Panel IconRow(Card card, Preset p)
+        {
+            var glyphs = new List<object>();
+            GlyphItem selectedGlyph = null;
+            foreach (Glyph g in Enum.GetValues(typeof(Glyph)))
+            {
+                var item = new GlyphItem { Glyph = g };
+                if (g == p.Icon) selectedGlyph = item;
+                glyphs.Add(item);
+            }
+            card.Tint = PictureCombo(Icons.Palette, Icons.ColorByName(p.Color), 130, delegate(Graphics g, object item, Rectangle r)
+            {
+                using (var b = new SolidBrush(((PaletteColor)item).Color)) g.FillEllipse(b, r);
+            });
+            card.Glyph = PictureCombo(glyphs.ToArray(), selectedGlyph, 210, delegate(Graphics g, object item, Rectangle r)
+            {
+                // Drawn in the chosen color, on a dark tile like the taskbar.
+                using (var tile = new SolidBrush(Color.FromArgb(32, 32, 32))) g.FillRectangle(tile, r);
+                var color = ((PaletteColor)card.Tint.SelectedItem).Color;
+                using (var bmp = Icons.Draw(((GlyphItem)item).Glyph, color, r.Width - S(2)))
+                    g.DrawImage(bmp, r.X + S(1), r.Y + S(1));
+            });
+            card.Tint.SelectedIndexChanged += delegate { card.Glyph.Invalidate(); };
+            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), BackColor = CardColor };
+            row.Controls.Add(card.Glyph);
+            row.Controls.Add(card.Tint);
+            return row;
+        }
+
         Card BuildCard(Preset p, int index, int count)
         {
             var card = new Card();
             var t = new TableLayoutPanel
             {
                 ColumnCount = 3,
-                RowCount = 4,
+                RowCount = 5,
                 BackColor = CardColor,
                 Padding = new Padding(S(16), S(12), S(12), S(12)),
                 Margin = new Padding(0, 0, 0, S(10))
@@ -221,7 +284,11 @@ namespace YealinkTray
             t.Controls.Add(FieldLabel("Microphone"), 0, 2);
             t.Controls.Add(card.Capture, 1, 2);
             t.SetColumnSpan(card.Capture, 2);
-            t.Controls.Add(card.Cycle, 1, 3);
+            t.Controls.Add(FieldLabel("Icon"), 0, 3);
+            var iconRow = IconRow(card, p);
+            t.Controls.Add(iconRow, 1, 3);
+            t.SetColumnSpan(iconRow, 2);
+            t.Controls.Add(card.Cycle, 1, 4);
             t.SetColumnSpan(card.Cycle, 2);
             card.Panel = t;
             return card;
@@ -288,7 +355,9 @@ namespace YealinkTray
                     Name = c.Name.Text.Trim(),
                     RenderId = ((DeviceChoice)c.Render.SelectedItem).Id,
                     CaptureId = ((DeviceChoice)c.Capture.SelectedItem).Id,
-                    Cycle = c.Cycle.Checked
+                    Cycle = c.Cycle.Checked,
+                    Icon = ((GlyphItem)c.Glyph.SelectedItem).Glyph,
+                    Color = ((PaletteColor)c.Tint.SelectedItem).Name
                 };
                 if (p.Name == "") p.Name = "Preset " + (l.Count + 1);
                 l.Add(p);

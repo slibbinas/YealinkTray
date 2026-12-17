@@ -11,6 +11,8 @@ namespace YealinkTray
         public string RenderId = "";   // empty - leave the output unchanged
         public string CaptureId = "";  // empty - leave the microphone unchanged
         public bool Cycle = true;      // part of the double-click cycle
+        public Glyph Icon = Glyph.Speaker;
+        public string Color = "Blue";  // a name from Icons.Palette
 
         // A preset is active when every device it names is the current default.
         public bool Matches(AudioDevice render, AudioDevice capture)
@@ -35,8 +37,9 @@ namespace YealinkTray
             {
                 if (!line.StartsWith(Prefix)) continue;
                 var f = line.Substring(Prefix.Length).Split('\t');
-                if (f.Length != 4) continue;
-                list.Add(new Preset { Name = f[0], RenderId = f[1], CaptureId = f[2], Cycle = f[3] == "1" });
+                Glyph icon;
+                if (f.Length != 6 || !Enum.TryParse(f[4], out icon)) continue;
+                list.Add(new Preset { Name = f[0], RenderId = f[1], CaptureId = f[2], Cycle = f[3] == "1", Icon = icon, Color = f[5] });
             }
             return list;
         }
@@ -45,7 +48,7 @@ namespace YealinkTray
         {
             var lines = new List<string>();
             foreach (var p in presets)
-                lines.Add(Prefix + Clean(p.Name) + "\t" + p.RenderId + "\t" + p.CaptureId + "\t" + (p.Cycle ? "1" : "0"));
+                lines.Add(Prefix + Clean(p.Name) + "\t" + p.RenderId + "\t" + p.CaptureId + "\t" + (p.Cycle ? "1" : "0") + "\t" + p.Icon + "\t" + p.Color);
             File.WriteAllLines(FilePath, lines);
         }
 

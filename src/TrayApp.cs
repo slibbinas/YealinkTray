@@ -1,4 +1,4 @@
-// Tray app: shows whether audio output and microphone go through the Yealink headset and switches audio presets.
+// Tray app: switches audio presets (output + microphone) and shows the active preset's icon and the headset battery.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -89,12 +89,6 @@ namespace YealinkTray
             UpdateBattery();
         }
 
-        static bool IsHeadset(AudioDevice d)
-        {
-            return d != null && (d.Name.IndexOf("Yealink", StringComparison.OrdinalIgnoreCase) >= 0
-                || d.Name.IndexOf("BH71", StringComparison.OrdinalIgnoreCase) >= 0);
-        }
-
         void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
         {
             if (e.Category == UserPreferenceCategory.General) Refresh();
@@ -112,13 +106,13 @@ namespace YealinkTray
         {
             var render = CurrentRender();
             var capture = CurrentCapture();
-            bool hsRender = IsHeadset(render), hsCapture = IsHeadset(capture);
+            var active = ActivePreset(render, capture);
 
-            Bitmap bmp;
+            // The active preset's icon; a gray speaker when the devices match no preset.
             int size = SystemInformation.SmallIconSize.Width;
-            if (hsRender && hsCapture) bmp = Icons.Draw(Glyph.Headset, Icons.HeadsetColor, size);
-            else if (hsRender || hsCapture) bmp = Icons.Draw(Glyph.Headset, Icons.MixedColor, size);
-            else bmp = Icons.Draw(Glyph.Computer, Icons.ComputerColor, size);
+            var bmp = active != null
+                ? Icons.Draw(active.Icon, Icons.ColorByName(active.Color).Color, size)
+                : Icons.Draw(Glyph.Speaker, Icons.NeutralColor, size);
 
             var old = currentIcon;
             currentIcon = Icons.ToIcon(bmp);
@@ -126,7 +120,6 @@ namespace YealinkTray
             tray.Icon = currentIcon;
             Icons.Release(old);
 
-            var active = ActivePreset(render, capture);
             SetTooltip((active != null ? active.Name + "\n" : "") + Status(render, capture));
         }
 

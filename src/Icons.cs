@@ -1,4 +1,4 @@
-// Tray icons from masks: Yealink headset (green - everything through it, yellow - partly), laptop - no Yealink.
+// Tray icons: a glyph mask (res\*.png, drawn with Gemini) tinted with a palette color chosen per preset.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -9,26 +9,73 @@ using System.Runtime.InteropServices;
 
 namespace YealinkTray
 {
-    enum Glyph { Headset, Computer }
+    enum Glyph { MonoHeadset, HeadsetMic, Headphones, Earbuds, Speaker, Laptop }
+
+    sealed class PaletteColor
+    {
+        public string Name;
+        public Color Color;
+        public override string ToString() { return Name; }
+    }
 
     static class Icons
     {
-        public static readonly Color HeadsetColor = Color.FromArgb(0x2E, 0xCC, 0x71);
-        public static readonly Color MixedColor = Color.FromArgb(0xF5, 0xC5, 0x18);
-        public static readonly Color ComputerColor = Color.FromArgb(0x4F, 0xA3, 0xF7);
+        public static readonly PaletteColor[] Palette =
+        {
+            new PaletteColor { Name = "Green", Color = Color.FromArgb(0x2E, 0xCC, 0x71) },
+            new PaletteColor { Name = "Yellow", Color = Color.FromArgb(0xF5, 0xC5, 0x18) },
+            new PaletteColor { Name = "Blue", Color = Color.FromArgb(0x4F, 0xA3, 0xF7) },
+            new PaletteColor { Name = "Red", Color = Color.FromArgb(0xF2, 0x5C, 0x54) },
+            new PaletteColor { Name = "Purple", Color = Color.FromArgb(0xB4, 0x8C, 0xF2) },
+            new PaletteColor { Name = "White", Color = Color.FromArgb(0xF0, 0xF0, 0xF0) }
+        };
+
+        // Shown when the current devices match no preset.
+        public static readonly Color NeutralColor = Color.FromArgb(0x9A, 0x9A, 0x9A);
+
+        public static PaletteColor ColorByName(string name)
+        {
+            foreach (var c in Palette) if (c.Name == name) return c;
+            return Palette[0];
+        }
+
+        public static string GlyphLabel(Glyph glyph)
+        {
+            switch (glyph)
+            {
+                case Glyph.MonoHeadset: return "Single-ear headset";
+                case Glyph.HeadsetMic: return "Headset with mic";
+                case Glyph.Headphones: return "Headphones";
+                case Glyph.Earbuds: return "Earbuds";
+                case Glyph.Speaker: return "Speaker";
+                default: return "Laptop";
+            }
+        }
+
+        static string Resource(Glyph glyph)
+        {
+            switch (glyph)
+            {
+                case Glyph.MonoHeadset: return "mono-headset.png";
+                case Glyph.HeadsetMic: return "headset-mic.png";
+                case Glyph.Headphones: return "headphones.png";
+                case Glyph.Earbuds: return "earbuds.png";
+                case Glyph.Speaker: return "speaker.png";
+                default: return "laptop.png";
+            }
+        }
 
         [DllImport("user32.dll")]
         static extern bool DestroyIcon(IntPtr handle);
 
         static readonly Dictionary<Glyph, Bitmap> masks = new Dictionary<Glyph, Bitmap>();
 
-        // Mask: white with alpha (res\*.png, drawn with Gemini), embedded in the exe as a resource.
+        // Mask: white with alpha, embedded in the exe as a resource.
         static Bitmap Mask(Glyph glyph)
         {
             Bitmap m;
             if (masks.TryGetValue(glyph, out m)) return m;
-            string name = glyph == Glyph.Headset ? "headset.png" : "laptop.png";
-            using (var s = typeof(Icons).Assembly.GetManifestResourceStream(name))
+            using (var s = typeof(Icons).Assembly.GetManifestResourceStream(Resource(glyph)))
                 m = new Bitmap(s);
             masks[glyph] = m;
             return m;
@@ -75,7 +122,7 @@ namespace YealinkTray
             int[] sizes = { 16, 20, 24, 32, 40, 48, 64, 256 };
             var images = new List<byte[]>();
             foreach (int s in sizes)
-                using (var bmp = Draw(Glyph.Headset, HeadsetColor, s))
+                using (var bmp = Draw(Glyph.MonoHeadset, Palette[0].Color, s))
                     images.Add(s >= 256 ? Png(bmp) : Dib(bmp));
             using (var w = new BinaryWriter(File.Create(path)))
             {
