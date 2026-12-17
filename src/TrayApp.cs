@@ -70,6 +70,7 @@ namespace YealinkTray
         readonly StatusPopup popup = new StatusPopup();
         List<Preset> presets = PresetStore.Load();
         PresetsForm presetsForm;
+        AboutForm aboutForm;
         Icon currentIcon;
 
         public TrayApp()
@@ -210,6 +211,7 @@ namespace YealinkTray
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("Start with Windows", null, delegate { SetAutostart(!AutostartEnabled()); }) { Checked = AutostartEnabled() });
             menu.Items.Add(new ToolStripMenuItem("Windows sound settings", null, delegate { Process.Start("ms-settings:sound"); }));
+            menu.Items.Add(new ToolStripMenuItem("About YealinkTray", null, delegate { ShowAbout(); }));
             menu.Items.Add(new ToolStripMenuItem("Exit", null, delegate { Exit(); }));
         }
 
@@ -225,6 +227,17 @@ namespace YealinkTray
                 });
             }
             return sub;
+        }
+
+        void ShowAbout()
+        {
+            if (aboutForm != null)
+            {
+                aboutForm.Activate();
+                return;
+            }
+            using (aboutForm = new AboutForm()) aboutForm.ShowDialog();
+            aboutForm = null;
         }
 
         void EditPresets()
