@@ -1,4 +1,4 @@
-// Būsenos langelis po perjungimo: atrodo kaip dėklo patarimas, nes Windows neleidžia programai pačiai jo atidaryti.
+// Status popup after a switch: looks like the tray tooltip, which Windows does not let an app open itself.
 using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -57,7 +57,7 @@ namespace YealinkTray
             DwmSetWindowAttribute(Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
         }
 
-        // Rodo tekstą virš pelės žymeklio (ten dėklo piktograma) pagal sistemos šviesią ar tamsią temą.
+        // Shows the text above the mouse pointer (where the tray icon is), in the system light or dark theme.
         public void ShowText(string text)
         {
             bool light = SystemLight();

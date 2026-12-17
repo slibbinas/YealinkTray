@@ -1,4 +1,4 @@
-// Dėklo programa: rodo, ar garsas ir mikrofonas eina per Yealink, ir perjungia garso įrenginių rinkinius.
+// Tray app: shows whether audio output and microphone go through the Yealink headset and switches audio presets.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -25,7 +25,7 @@ namespace YealinkTray
                 return 0;
             }
             bool created;
-            using (new Mutex(true, "YealinkTray-vienas-egzempliorius", out created))
+            using (new Mutex(true, "YealinkTray-single-instance", out created))
             {
                 if (!created) return 0;
                 SetProcessDPIAware();
@@ -132,11 +132,11 @@ namespace YealinkTray
 
         string Status(AudioDevice render, AudioDevice capture)
         {
-            return "Garsas: " + Short(render) + "\nMikrofonas: " + Short(capture)
-                + (battery.HasValue ? "\nAusinės baterija: " + battery.Value + " %" : "");
+            return "Output: " + Short(render) + "\nMicrophone: " + Short(capture)
+                + (battery.HasValue ? "\nHeadset battery: " + battery.Value + "%" : "");
         }
 
-        // Po perjungimo - langelis su tuo pačiu turiniu kaip patarimo tekstas.
+        // After a switch: a popup with the same text as the tray tooltip.
         void ShowStatus(string warning)
         {
             var render = CurrentRender();
@@ -152,13 +152,13 @@ namespace YealinkTray
             Refresh();
         }
 
-        // Dvigubas paspaudimas: kitas rinkinys tarp pažymėtų „Dvigubu paspaudimu“.
+        // Double-click: next preset among those marked "Double-click cycle".
         void NextPreset()
         {
             var cycle = presets.FindAll(p => p.Cycle);
             if (cycle.Count == 0)
             {
-                tray.ShowBalloonTip(3000, "YealinkTray", "Nėra rinkinių dvigubam paspaudimui. Meniu → „Rinkiniai…“.", ToolTipIcon.Info);
+                tray.ShowBalloonTip(3000, "YealinkTray", "No presets in the double-click cycle. Open Presets… from the menu.", ToolTipIcon.Info);
                 return;
             }
             int i = cycle.IndexOf(ActivePreset(CurrentRender(), CurrentCapture()));
@@ -168,10 +168,10 @@ namespace YealinkTray
         void ApplyPreset(Preset p)
         {
             var missing = new List<string>();
-            if (p.RenderId != "" && !ApplyId(p.RenderId, EDataFlow.Render)) missing.Add("garsiakalbis");
-            if (p.CaptureId != "" && !ApplyId(p.CaptureId, EDataFlow.Capture)) missing.Add("mikrofonas");
+            if (p.RenderId != "" && !ApplyId(p.RenderId, EDataFlow.Render)) missing.Add("output");
+            if (p.CaptureId != "" && !ApplyId(p.CaptureId, EDataFlow.Capture)) missing.Add("microphone");
             Refresh();
-            ShowStatus(missing.Count > 0 ? "Neprijungtas " + string.Join(" ir ", missing) + "." : null);
+            ShowStatus(missing.Count > 0 ? "Not connected: " + string.Join(" and ", missing) + "." : null);
         }
 
         bool ApplyId(string id, EDataFlow flow)
@@ -189,7 +189,7 @@ namespace YealinkTray
             }
             catch (Exception ex)
             {
-                tray.ShowBalloonTip(4000, "YealinkTray", "Nepavyko perjungti į " + d.Name + ": " + ex.Message, ToolTipIcon.Error);
+                tray.ShowBalloonTip(4000, "YealinkTray", "Could not switch to " + d.Name + ": " + ex.Message, ToolTipIcon.Error);
                 return false;
             }
         }
@@ -202,7 +202,7 @@ namespace YealinkTray
             var active = ActivePreset(render, capture);
 
             if (presets.Count == 0)
-                menu.Items.Add(new ToolStripMenuItem("Rinkinių nėra") { Enabled = false });
+                menu.Items.Add(new ToolStripMenuItem("No presets") { Enabled = false });
             foreach (var p in presets)
             {
                 var preset = p;
@@ -210,14 +210,14 @@ namespace YealinkTray
                 if (preset == active) item.Font = new Font(item.Font, FontStyle.Bold);
                 menu.Items.Add(item);
             }
-            menu.Items.Add(new ToolStripMenuItem("Rinkiniai…", null, delegate { EditPresets(); }));
+            menu.Items.Add(new ToolStripMenuItem("Presets…", null, delegate { EditPresets(); }));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(DeviceSubmenu("Garsiakalbis", EDataFlow.Render, render));
-            menu.Items.Add(DeviceSubmenu("Mikrofonas", EDataFlow.Capture, capture));
+            menu.Items.Add(DeviceSubmenu("Output", EDataFlow.Render, render));
+            menu.Items.Add(DeviceSubmenu("Microphone", EDataFlow.Capture, capture));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(new ToolStripMenuItem("Paleisti su Windows", null, delegate { SetAutostart(!AutostartEnabled()); }) { Checked = AutostartEnabled() });
-            menu.Items.Add(new ToolStripMenuItem("Windows garso nustatymai", null, delegate { Process.Start("ms-settings:sound"); }));
-            menu.Items.Add(new ToolStripMenuItem("Išeiti", null, delegate { Exit(); }));
+            menu.Items.Add(new ToolStripMenuItem("Start with Windows", null, delegate { SetAutostart(!AutostartEnabled()); }) { Checked = AutostartEnabled() });
+            menu.Items.Add(new ToolStripMenuItem("Windows sound settings", null, delegate { Process.Start("ms-settings:sound"); }));
+            menu.Items.Add(new ToolStripMenuItem("Exit", null, delegate { Exit(); }));
         }
 
         ToolStripMenuItem DeviceSubmenu(string title, EDataFlow flow, AudioDevice current)
@@ -255,13 +255,13 @@ namespace YealinkTray
 
         static string Short(AudioDevice d)
         {
-            if (d == null) return "nėra";
+            if (d == null) return "none";
             int open = d.Name.IndexOf('(');
             if (open > 0 && d.Name.EndsWith(")")) return d.Name.Substring(open + 1, d.Name.Length - open - 2);
             return d.Name;
         }
 
-        // .NET Framework NotifyIcon.Text leidžia tik 63 ženklus, o Windows - 127.
+        // .NET Framework limits NotifyIcon.Text to 63 characters; Windows allows 127.
         void SetTooltip(string text)
         {
             if (text.Length > 127) text = text.Substring(0, 127);

@@ -1,5 +1,5 @@
-// Ausinės baterija per Yealink BT51: HID kolekcijos 0xFF99 feature pranešimas 0x9A.
-// Atsakymas: 9A 41 00 01 20 00 05 0A 00 00 00 <procentai>; 11-as baitas patvirtintas 2026-12-18 pagal Yealink USB Connect (95 %).
+// Headset battery through the Yealink BT51: feature report 0x9A of HID collection 0xFF99.
+// Reply: 9A 41 00 01 20 00 05 0A 00 00 00 <percent>; byte 11 confirmed on 2026-12-18 against Yealink USB Connect (95%).
 using System;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -39,7 +39,7 @@ namespace YealinkTray
         [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr s);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr sec, uint c, uint f, IntPtr t);
 
-        // Procentai 0-100 arba null, kai adapterio nėra ar atsakymas netinkamas.
+        // Percent 0-100, or null when the dongle is absent or the reply is not valid.
         public static int? ReadPercent()
         {
             Guid hid;
@@ -82,7 +82,7 @@ namespace YealinkTray
 
         static int? TryRead(string path)
         {
-            // Atidaroma be skaitymo ir rašymo teisių: atributams, galimybėms ir feature užklausoms jų nereikia.
+            // Opened without read/write access: attributes, caps and feature requests do not need it.
             using (var h = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
             {
                 if (h.IsInvalid) return null;

@@ -1,4 +1,4 @@
-// Rinkiniai: garsiakalbio ir mikrofono poros, tarp kurių perjungiama. Saugomi bin\settings.ini.
+// Presets: output and microphone pairs to switch between. Stored in settings.ini next to the exe.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,11 +8,11 @@ namespace YealinkTray
     sealed class Preset
     {
         public string Name = "";
-        public string RenderId = "";   // tuščias - garsiakalbio nekeisti
-        public string CaptureId = "";  // tuščias - mikrofono nekeisti
-        public bool Cycle = true;      // dalyvauja dvigubo paspaudimo cikle
+        public string RenderId = "";   // empty - leave the output unchanged
+        public string CaptureId = "";  // empty - leave the microphone unchanged
+        public bool Cycle = true;      // part of the double-click cycle
 
-        // Rinkinys aktyvus, kai visi jo nurodyti įrenginiai yra numatytieji.
+        // A preset is active when every device it names is the current default.
         public bool Matches(AudioDevice render, AudioDevice capture)
         {
             if (RenderId == "" && CaptureId == "") return false;
@@ -24,7 +24,7 @@ namespace YealinkTray
 
     static class PresetStore
     {
-        const string Prefix = "rinkinys=";
+        const string Prefix = "preset=";
         static readonly string FilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.ini");
 
         public static List<Preset> Load()

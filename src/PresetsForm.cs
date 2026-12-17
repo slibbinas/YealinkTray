@@ -1,4 +1,4 @@
-// Rinkinių langas: kiekvienas rinkinys - kortelė su pavadinimu, garsiakalbiu, mikrofonu ir dvigubo paspaudimo varnele.
+// Presets window: each preset is a card with a name, output, microphone and the double-click cycle checkbox.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -41,7 +41,7 @@ namespace YealinkTray
         public PresetsForm(IMMDeviceEnumerator enumerator, List<Preset> presets)
         {
             using (var g = CreateGraphics()) k = g.DpiX / 96f;
-            Text = "YealinkTray - rinkiniai";
+            Text = "YealinkTray - presets";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font = new Font("Segoe UI", 10f);
             BackColor = PageColor;
@@ -59,10 +59,10 @@ namespace YealinkTray
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             var header = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, S(12)) };
-            header.Controls.Add(new Label { Text = "Rinkiniai", AutoSize = true, Font = new Font("Segoe UI Semibold", 16f), Margin = new Padding(0) });
+            header.Controls.Add(new Label { Text = "Presets", AutoSize = true, Font = new Font("Segoe UI Semibold", 16f), Margin = new Padding(0) });
             header.Controls.Add(new Label
             {
-                Text = "Garsiakalbio ir mikrofono poros. Dvigubas paspaudimas ant piktogramos pereina per pažymėtus rinkinius.",
+                Text = "Output and microphone pairs. Double-clicking the tray icon cycles through the checked presets.",
                 AutoSize = true,
                 ForeColor = MutedColor,
                 MaximumSize = new Size(S(600), 0),
@@ -76,12 +76,12 @@ namespace YealinkTray
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var add = FlatButton("+  Pridėti rinkinį", PageColor, AccentColor, 0);
-            add.Click += delegate { var l = Read(); l.Add(new Preset { Name = "Naujas rinkinys" }); Fill(l); FocusLast(); };
+            var add = FlatButton("+  Add preset", PageColor, AccentColor, 0);
+            add.Click += delegate { var l = Read(); l.Add(new Preset { Name = "New preset" }); Fill(l); FocusLast(); };
             var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0) };
-            var cancel = FlatButton("Atšaukti", CardColor, Color.Black, 1);
+            var cancel = FlatButton("Cancel", CardColor, Color.Black, 1);
             cancel.Click += delegate { DialogResult = DialogResult.Cancel; };
-            var save = FlatButton("Išsaugoti", AccentColor, Color.White, 0);
+            var save = FlatButton("Save", AccentColor, Color.White, 0);
             save.Click += delegate { Result = Read(); DialogResult = DialogResult.OK; };
             actions.Controls.Add(cancel);
             actions.Controls.Add(save);
@@ -134,25 +134,25 @@ namespace YealinkTray
             b.FlatAppearance.BorderSize = 0;
             b.FlatAppearance.MouseOverBackColor = Color.FromArgb(240, 240, 240);
             new ToolTip().SetToolTip(b, tip);
-            // Kortelės perpiešiamos po paspaudimo apdorojimo: mygtukas negali būti sunaikintas savo paties įvykyje.
+            // Cards are rebuilt after the click is handled: a button must not be disposed inside its own event.
             b.Click += delegate(object s, EventArgs e) { BeginInvoke(new Action(delegate { click(s, e); })); };
             return b;
         }
 
-        // Įrenginiai pasirinkimui; neprijungti pažymimi, o rinkinyje likęs nebeegzistuojantis - irgi rodomas.
+        // Devices to choose from; unplugged ones are marked, and a device a preset names that no longer exists is still listed.
         static List<DeviceChoice> Choices(IMMDeviceEnumerator en, EDataFlow flow, List<Preset> presets, bool render)
         {
-            var list = new List<DeviceChoice> { new DeviceChoice { Id = "", Label = "- nekeisti -" } };
+            var list = new List<DeviceChoice> { new DeviceChoice { Id = "", Label = "- keep current -" } };
             var seen = new HashSet<string> { "" };
             foreach (var d in CoreAudio.KnownDevices(en, flow))
             {
-                list.Add(new DeviceChoice { Id = d.Id, Label = d.Active ? d.Name : d.Name + " (neprijungtas)" });
+                list.Add(new DeviceChoice { Id = d.Id, Label = d.Active ? d.Name : d.Name + " (not connected)" });
                 seen.Add(d.Id);
             }
             foreach (var p in presets)
             {
                 string id = render ? p.RenderId : p.CaptureId;
-                if (seen.Add(id)) list.Add(new DeviceChoice { Id = id, Label = "(nerastas įrenginys)" });
+                if (seen.Add(id)) list.Add(new DeviceChoice { Id = id, Label = "(device not found)" });
             }
             return list;
         }
@@ -204,21 +204,21 @@ namespace YealinkTray
             };
             var tools = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0), BackColor = CardColor };
             int i = index;
-            if (index > 0) tools.Controls.Add(IconButton("", "Aukštyn", delegate { MoveCard(i, -1); }));
-            if (index < count - 1) tools.Controls.Add(IconButton("", "Žemyn", delegate { MoveCard(i, 1); }));
-            tools.Controls.Add(IconButton("", "Ištrinti", delegate { var l = Read(); l.RemoveAt(i); Fill(l); }));
+            if (index > 0) tools.Controls.Add(IconButton("", "Move up", delegate { MoveCard(i, -1); }));
+            if (index < count - 1) tools.Controls.Add(IconButton("", "Move down", delegate { MoveCard(i, 1); }));
+            tools.Controls.Add(IconButton("", "Delete", delegate { var l = Read(); l.RemoveAt(i); Fill(l); }));
 
             card.Render = DeviceCombo(renderChoices, p.RenderId);
             card.Capture = DeviceCombo(captureChoices, p.CaptureId);
-            card.Cycle = new CheckBox { Text = "Dvigubu paspaudimu", Checked = p.Cycle, AutoSize = true, Margin = new Padding(0, S(6), 0, 0) };
+            card.Cycle = new CheckBox { Text = "Double-click cycle", Checked = p.Cycle, AutoSize = true, Margin = new Padding(0, S(6), 0, 0) };
 
             t.Controls.Add(card.Name, 0, 0);
             t.SetColumnSpan(card.Name, 2);
             t.Controls.Add(tools, 2, 0);
-            t.Controls.Add(FieldLabel("Garsiakalbis"), 0, 1);
+            t.Controls.Add(FieldLabel("Output"), 0, 1);
             t.Controls.Add(card.Render, 1, 1);
             t.SetColumnSpan(card.Render, 2);
-            t.Controls.Add(FieldLabel("Mikrofonas"), 0, 2);
+            t.Controls.Add(FieldLabel("Microphone"), 0, 2);
             t.Controls.Add(card.Capture, 1, 2);
             t.SetColumnSpan(card.Capture, 2);
             t.Controls.Add(card.Cycle, 1, 3);
@@ -290,7 +290,7 @@ namespace YealinkTray
                     CaptureId = ((DeviceChoice)c.Capture.SelectedItem).Id,
                     Cycle = c.Cycle.Checked
                 };
-                if (p.Name == "") p.Name = "Rinkinys " + (l.Count + 1);
+                if (p.Name == "") p.Name = "Preset " + (l.Count + 1);
                 l.Add(p);
             }
             return l;

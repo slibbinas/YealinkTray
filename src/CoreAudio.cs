@@ -1,5 +1,5 @@
-// Windows Core Audio: įrenginių sąrašas, numatytasis įrenginys, pranešimai apie jo keitimą
-// ir numatytojo įrenginio nustatymas (IPolicyConfig - nedokumentuota, bet stabili nuo Vista sąsaja).
+// Windows Core Audio: device list, default device, change notifications and setting the default
+// device (IPolicyConfig - undocumented, but stable since Vista).
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -68,7 +68,7 @@ namespace YealinkTray
         void OnPropertyValueChanged([MarshalAs(UnmanagedType.LPWStr)] string id, PropertyKey key);
     }
 
-    // Tik SetDefaultEndpoint naudojamas; ankstesni metodai būtini dėl vietos lentelėje.
+    // Only SetDefaultEndpoint is used; the methods before it keep the vtable slots in place.
     [ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IPolicyConfig
     {
@@ -96,7 +96,7 @@ namespace YealinkTray
     static class CoreAudio
     {
         const int DEVICE_STATE_ACTIVE = 1;
-        const int DEVICE_STATE_KNOWN = 1 | 2 | 8; // aktyvus, išjungtas, atjungtas (be NOTPRESENT)
+        const int DEVICE_STATE_KNOWN = 1 | 2 | 8; // active, disabled, unplugged (not NOTPRESENT)
         const int STGM_READ = 0;
         const ushort VT_LPWSTR = 31;
         static readonly PropertyKey FriendlyName =
@@ -116,7 +116,7 @@ namespace YealinkTray
             return Devices(en, flow, DEVICE_STATE_ACTIVE);
         }
 
-        // Ir neprijungti įrenginiai: rinkinys gali nurodyti šiuo metu išjungtas ausines.
+        // Includes unplugged devices: a preset may point to a headset that is switched off right now.
         public static List<AudioDevice> KnownDevices(IMMDeviceEnumerator en, EDataFlow flow)
         {
             return Devices(en, flow, DEVICE_STATE_KNOWN);
@@ -172,7 +172,7 @@ namespace YealinkTray
             return ad;
         }
 
-        // Nustato įrenginį numatytuoju visoms trims rolėms: Console, Multimedia ir Communications.
+        // Makes the device the default for all three roles: Console, Multimedia and Communications.
         public static void SetDefault(string id)
         {
             var t = Type.GetTypeFromCLSID(new Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9"));

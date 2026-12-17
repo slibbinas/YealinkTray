@@ -1,5 +1,5 @@
-# Kompiliuoja bin\YealinkTray.exe Windows esančiu .NET Framework 4.8 kompiliatoriumi.
-# Paleista programa sustabdoma, nes kitaip exe failas užrakintas.
+# Builds bin\YealinkTray.exe with the .NET Framework 4.8 compiler that ships with Windows.
+# A running instance is stopped first, otherwise the exe is locked.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -13,13 +13,13 @@ $refs = '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
 Get-Process YealinkTray -ErrorAction SilentlyContinue | Stop-Process -Force
 New-Item -ItemType Directory -Force $bin | Out-Null
 
-# 1 žingsnis: be piktogramos, kad exe galėtų ją nupiešti.
+# Step 1: without an icon, so the exe can draw it.
 & $csc /nologo /target:winexe /optimize+ "/out:$exe" $refs $src
-if ($LASTEXITCODE -ne 0) { throw 'Kompiliavimas nepavyko' }
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 & $exe --ico $ico | Out-Null
-if (-not (Test-Path $ico)) { throw 'Piktograma nesukurta' }
+if (-not (Test-Path $ico)) { throw 'Icon was not created' }
 
-# 2 žingsnis: su piktograma exe faile.
+# Step 2: with the icon embedded in the exe.
 & $csc /nologo /target:winexe /optimize+ "/out:$exe" "/win32icon:$ico" $refs $src
-if ($LASTEXITCODE -ne 0) { throw 'Kompiliavimas nepavyko' }
-Write-Output "Sukompiliuota: $exe"
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+Write-Output "Built: $exe"

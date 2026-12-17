@@ -1,4 +1,4 @@
-// Dėklo piktogramos iš kaukių: Yealink ausinė (žalia - viskas per ją, geltona - dalinai), laptopas - be Yealink.
+// Tray icons from masks: Yealink headset (green - everything through it, yellow - partly), laptop - no Yealink.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -22,7 +22,7 @@ namespace YealinkTray
 
         static readonly Dictionary<Glyph, Bitmap> masks = new Dictionary<Glyph, Bitmap>();
 
-        // Kaukė - balta su alfa (res\*.png, nupiešta Gemini), įdėta į exe kaip resursas.
+        // Mask: white with alpha (res\*.png, drawn with Gemini), embedded in the exe as a resource.
         static Bitmap Mask(Glyph glyph)
         {
             Bitmap m;
@@ -56,7 +56,7 @@ namespace YealinkTray
             return bmp;
         }
 
-        // Icon.FromHandle neperima rankenos: ją sunaikina Release.
+        // Icon.FromHandle does not own the handle: Release destroys it.
         public static Icon ToIcon(Bitmap bmp)
         {
             return Icon.FromHandle(bmp.GetHicon());
@@ -69,7 +69,7 @@ namespace YealinkTray
             icon.Dispose();
         }
 
-        // Programos ir nuorodos piktograma: ICO su BMP įrašais mažiems dydžiams ir PNG - 256 px.
+        // App and shortcut icon: ICO with BMP entries for small sizes and PNG for 256 px.
         public static void WriteIco(string path)
         {
             int[] sizes = { 16, 20, 24, 32, 40, 48, 64, 256 };
@@ -108,7 +108,7 @@ namespace YealinkTray
             }
         }
 
-        // ICO BMP įrašas: BITMAPINFOHEADER (dvigubas aukštis), BGRA eilutės iš apačios, tuščia AND kaukė.
+        // ICO BMP entry: BITMAPINFOHEADER (double height), bottom-up BGRA rows, empty AND mask.
         static byte[] Dib(Bitmap bmp)
         {
             int s = bmp.Width;
