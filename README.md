@@ -1,0 +1,44 @@
+# YealinkTray
+
+A small Windows tray app that switches audio presets (output + microphone) and shows the battery of a
+Yealink headset connected through the Yealink BT51 USB dongle.
+
+## Features
+
+- **Presets.** Each preset pairs an output device with a microphone, for example "headset for everything",
+  "laptop mic + monitor speakers for Teams", "headset mic + monitor speakers". Switching sets the default
+  and the communications device for both.
+- **Tray icon per preset.** Pick an icon (single-ear headset, headset with mic, headphones, earbuds,
+  speaker, laptop) and a color for each preset. The tray shows the active preset; a gray speaker means the
+  current devices match no preset.
+- **Double-click** the icon to cycle through the presets marked "Double-click cycle". A small popup shows
+  the new preset, its devices and the headset battery.
+- **Headset battery** (Yealink BT51 dongle, tested with a BH71 Pro) in the tooltip, refreshed every minute.
+  No Yealink software needs to be running.
+- Right-click menu: presets, manual output and microphone choice, start with Windows, Windows sound
+  settings, About.
+
+## Requirements
+
+Windows 10 or 11 with .NET Framework 4.8 (included in current Windows versions).
+
+## Build
+
+```powershell
+.\build.ps1
+```
+
+The script uses the C# compiler that ships with .NET Framework (`csc.exe`), so no SDK is needed.
+The result is `bin\YealinkTray.exe`. Presets are saved to `settings.ini` next to the exe.
+
+## Notes
+
+- Setting the default audio device uses `IPolicyConfig`, an undocumented Windows interface that has been
+  stable since Windows Vista and is used by other audio switchers as well.
+- The battery is read from feature report `0x9A` of the BT51 vendor HID collection (usage page `0xFF99`);
+  byte 11 is the charge in percent. Other Yealink dongles may differ.
+- Not affiliated with or endorsed by Yealink. "Yealink" is a trademark of its owner.
+
+## License
+
+[MIT](LICENSE)
