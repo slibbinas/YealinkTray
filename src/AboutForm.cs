@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("YealinkTray")]
 [assembly: AssemblyCompany("TinyOwl Labs")]
 [assembly: AssemblyCopyright("© 2026 TinyOwl Labs")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 namespace YealinkTray
 {
