@@ -10,6 +10,7 @@ namespace YealinkTray
     sealed class DeviceChoice
     {
         public string Id;
+        public string Name = "";
         public string Label;
         public override string ToString() { return Label; }
     }
@@ -146,13 +147,13 @@ namespace YealinkTray
             var seen = new HashSet<string> { "" };
             foreach (var d in CoreAudio.KnownDevices(en, flow))
             {
-                list.Add(new DeviceChoice { Id = d.Id, Label = d.Active ? d.Name : d.Name + " (not connected)" });
+                list.Add(new DeviceChoice { Id = d.Id, Name = d.Name, Label = d.Active ? d.Name : d.Name + " (not connected)" });
                 seen.Add(d.Id);
             }
             foreach (var p in presets)
             {
                 string id = render ? p.RenderId : p.CaptureId;
-                if (seen.Add(id)) list.Add(new DeviceChoice { Id = id, Label = "(device not found)" });
+                if (seen.Add(id)) list.Add(new DeviceChoice { Id = id, Name = render ? p.RenderName : p.CaptureName, Label = "(device not found)" });
             }
             return list;
         }
@@ -350,11 +351,15 @@ namespace YealinkTray
             var l = new List<Preset>();
             foreach (var c in cards)
             {
+                var render = (DeviceChoice)c.Render.SelectedItem;
+                var capture = (DeviceChoice)c.Capture.SelectedItem;
                 var p = new Preset
                 {
                     Name = c.Name.Text.Trim(),
-                    RenderId = ((DeviceChoice)c.Render.SelectedItem).Id,
-                    CaptureId = ((DeviceChoice)c.Capture.SelectedItem).Id,
+                    RenderId = render.Id,
+                    RenderName = render.Name,
+                    CaptureId = capture.Id,
+                    CaptureName = capture.Name,
                     Cycle = c.Cycle.Checked,
                     Icon = ((GlyphItem)c.Glyph.SelectedItem).Glyph,
                     Color = ((PaletteColor)c.Tint.SelectedItem).Name

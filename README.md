@@ -44,6 +44,7 @@ Windows 10 or 11 with .NET Framework 4.8 (included in current Windows versions).
 
 The script uses the C# compiler that ships with .NET Framework (`csc.exe`), so no SDK is needed.
 The result is `bin\YealinkTray.exe`. Presets are saved to `settings.ini` next to the exe.
+They keep both the device ID and its name, so a preset still works when Windows gives a device a new ID.
 
 ## Notes
 

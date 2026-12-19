@@ -105,8 +105,18 @@ namespace YealinkTray
             return presets.Find(p => p.Matches(render, capture));
         }
 
+        void RelinkPresets()
+        {
+            var renders = CoreAudio.KnownDevices(enumerator, EDataFlow.Render);
+            var captures = CoreAudio.KnownDevices(enumerator, EDataFlow.Capture);
+            bool changed = false;
+            foreach (var p in presets) changed |= p.Relink(renders, captures);
+            if (changed) PresetStore.Save(presets);
+        }
+
         void Refresh()
         {
+            RelinkPresets();
             var render = CurrentRender();
             var capture = CurrentCapture();
             var active = ActivePreset(render, capture);
