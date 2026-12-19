@@ -6,6 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace YealinkTray
 {
@@ -27,11 +28,22 @@ namespace YealinkTray
             new PaletteColor { Name = "Blue", Color = Color.FromArgb(0x4F, 0xA3, 0xF7) },
             new PaletteColor { Name = "Red", Color = Color.FromArgb(0xF2, 0x5C, 0x54) },
             new PaletteColor { Name = "Purple", Color = Color.FromArgb(0xB4, 0x8C, 0xF2) },
-            new PaletteColor { Name = "White", Color = Color.FromArgb(0xF0, 0xF0, 0xF0) }
+            new PaletteColor { Name = "White", Color = Color.FromArgb(0xF0, 0xF0, 0xF0) },
+            new PaletteColor { Name = "Black", Color = Color.FromArgb(0x1A, 0x1A, 0x1A) }
         };
 
         // Shown when the current devices match no preset.
         public static readonly Color NeutralColor = Color.FromArgb(0x9A, 0x9A, 0x9A);
+
+        // Background for icon previews: light or dark like the taskbar.
+        public static Color TaskbarColor()
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+            {
+                bool light = k != null && Equals(k.GetValue("SystemUsesLightTheme"), 1);
+                return light ? Color.FromArgb(238, 238, 238) : Color.FromArgb(32, 32, 32);
+            }
+        }
 
         public static PaletteColor ColorByName(string name)
         {

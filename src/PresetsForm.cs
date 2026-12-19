@@ -217,8 +217,8 @@ namespace YealinkTray
             });
             card.Glyph = PictureCombo(glyphs.ToArray(), selectedGlyph, 210, delegate(Graphics g, object item, Rectangle r)
             {
-                // Drawn in the chosen color, on a dark tile like the taskbar.
-                using (var tile = new SolidBrush(Color.FromArgb(32, 32, 32))) g.FillRectangle(tile, r);
+                // Drawn in the chosen color, on a tile that is light or dark like the taskbar.
+                using (var tile = new SolidBrush(Icons.TaskbarColor())) g.FillRectangle(tile, r);
                 var color = ((PaletteColor)card.Tint.SelectedItem).Color;
                 using (var bmp = Icons.Draw(((GlyphItem)item).Glyph, color, r.Width - S(2)))
                     g.DrawImage(bmp, r.X + S(1), r.Y + S(1));
