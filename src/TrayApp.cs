@@ -93,6 +93,7 @@ namespace YealinkTray
             SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
             batteryTimer.Tick += delegate { UpdateBattery(); };
             batteryTimer.Start();
+            Refresh();
             UpdateBattery();
         }
 
@@ -138,7 +139,13 @@ namespace YealinkTray
             Icons.Release(old);
 
             SetTooltip((active != null ? active.Name + "\n" : "") + "Output: " + Short(render) + "\nMicrophone: " + Short(capture)
-                + (battery.HasValue ? "\nHeadset battery: " + battery.Value + "%" : ""));
+                + (HeadsetInUse(render, capture) && battery.HasValue ? "\nHeadset battery: " + battery.Value + "%" : ""));
+        }
+
+        // The battery is shown only while the output or the microphone goes through the Yealink headset.
+        static bool HeadsetInUse(AudioDevice render, AudioDevice capture)
+        {
+            return (render != null && render.ShortName.StartsWith("Yealink")) || (capture != null && capture.ShortName.StartsWith("Yealink"));
         }
 
         // After a switch: a popup with the devices, then the sound check.
@@ -151,7 +158,7 @@ namespace YealinkTray
             // With a device missing, the beep would come from a device the preset does not name.
             bool checking = PresetStore.SoundCheck && warning == null && render != null && capture != null;
             popup.ShowStatus(active != null ? active.Name : null, warning, render, capture,
-                battery.HasValue ? "Battery " + battery.Value + "%" : null, checking);
+                HeadsetInUse(render, capture) && battery.HasValue ? "Battery " + battery.Value + "%" : null, checking);
             if (checking) check = new SoundCheck(render.Id, capture.Id, OnCheck);
         }
 
@@ -169,8 +176,12 @@ namespace YealinkTray
 
         void UpdateBattery()
         {
-            battery = Battery.ReadPercent();
-            Refresh();
+            // The headset can take a second to answer, or not answer at all.
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                int? percent = Battery.ReadPercent();
+                ui.Post(delegate { battery = percent; Refresh(); }, null);
+            });
         }
 
         // Double-click: next preset among those marked "Double-click cycle".

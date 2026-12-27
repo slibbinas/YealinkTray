@@ -19,6 +19,7 @@ Yealink headset connected through the Yealink BT51 USB dongle.
   something and shows whether the microphone hears you. Only the loudness is measured, nothing is recorded. Turn it off in the
   right-click menu.
 - **Headset battery** (Yealink BT51 dongle, tested with a BH71 Pro) in the tooltip, refreshed every minute.
+  Shown only while the headset is in use as the output or the microphone.
   No Yealink software needs to be running.
 - Right-click menu: presets, manual output and microphone choice, start with Windows, Windows sound
   settings, About.
@@ -53,8 +54,8 @@ They keep both the device ID and its name, so a preset still works when Windows 
 
 - Setting the default audio device uses `IPolicyConfig`, an undocumented Windows interface that has been
   stable since Windows Vista and is used by other audio switchers as well.
-- The battery is read from feature report `0x9A` of the BT51 vendor HID collection (usage page `0xFF99`);
-  byte 11 is the charge in percent. Other Yealink dongles may differ.
+- The battery is requested from the headset through the BT51 vendor HID collection (usage page `0xFF00`);
+  the request and reply bytes are described in `src\Battery.cs`. Other Yealink dongles may differ.
 - Not affiliated with or endorsed by Yealink. "Yealink" is a trademark of its owner.
 
 ## License

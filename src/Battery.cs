@@ -1,6 +1,9 @@
-// Headset battery through the Yealink BT51: feature report 0x9A of HID collection 0xFF99.
-// Reply: 9A 41 00 01 20 00 05 0A 00 00 00 <percent>; byte 11 confirmed on 2026-12-18 against Yealink USB Connect (95%).
+// Headset battery through the Yealink BT51, HID collection 0xFF00 (64-byte reports). The dongle passes a request on
+// to the headset, and the headset answers within about 60 ms. Both were recorded from Yealink USB Connect 4.42.
+// Request: C8 03 14 00 2E 0E 00 00 00 00 | DA DA DA DA 00 07 <seq> 88 10 00 00 00 00 <xor>
+// Reply:   C8 3B 1D 00 3F 00 19 00       | DA DA DA DA 00 12 <seq> 80 10 00 <percent> ...
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -10,9 +13,12 @@ namespace YealinkTray
     {
         const ushort VendorId = 0x6993;
         const ushort ProductId = 0xB204;
-        const ushort UsagePage = 0xFF99;
-        const byte ReportId = 0x9A;
-        const int PercentOffset = 11;
+        const ushort UsagePage = 0xFF00;
+        const int ReportLength = 64;
+        const int TimeoutMs = 1000;
+        const uint ReadWrite = 0xC0000000, Overlapped = 0x40000000;
+
+        static byte sequence;
 
         [StructLayout(LayoutKind.Sequential)]
         struct SP_DEVICE_INTERFACE_DATA { public int cbSize; public Guid g; public int flags; public IntPtr r; }
@@ -32,14 +38,13 @@ namespace YealinkTray
         [DllImport("hid.dll")] static extern bool HidD_GetPreparsedData(SafeFileHandle h, out IntPtr p);
         [DllImport("hid.dll")] static extern bool HidD_FreePreparsedData(IntPtr p);
         [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr p, out HIDP_CAPS caps);
-        [DllImport("hid.dll")] static extern bool HidD_GetFeature(SafeFileHandle h, byte[] buf, int len);
         [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern IntPtr SetupDiGetClassDevs(ref Guid g, string e, IntPtr w, int f);
         [DllImport("setupapi.dll")] static extern bool SetupDiEnumDeviceInterfaces(IntPtr s, IntPtr d, ref Guid g, int i, ref SP_DEVICE_INTERFACE_DATA data);
         [DllImport("setupapi.dll", CharSet = CharSet.Unicode)] static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr s, ref SP_DEVICE_INTERFACE_DATA data, IntPtr detail, int size, out int req, IntPtr dev);
         [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr s);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr sec, uint c, uint f, IntPtr t);
 
-        // Percent 0-100, or null when the dongle is absent or the reply is not valid.
+        // Percent 1-100, or null when the dongle or the headset does not answer. Can take a second: not for the UI thread.
         public static int? ReadPercent()
         {
             Guid hid;
@@ -82,7 +87,7 @@ namespace YealinkTray
 
         static int? TryRead(string path)
         {
-            // Opened without read/write access: attributes, caps and feature requests do not need it.
+            // Opened without read/write access: attributes and caps do not need it.
             using (var h = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
             {
                 if (h.IsInvalid) return null;
@@ -93,13 +98,47 @@ namespace YealinkTray
                 HIDP_CAPS caps;
                 HidP_GetCaps(pp, out caps);
                 HidD_FreePreparsedData(pp);
-                if (caps.UsagePage != UsagePage || caps.FeatureLen <= PercentOffset) return null;
-                var buf = new byte[caps.FeatureLen];
-                buf[0] = ReportId;
-                if (!HidD_GetFeature(h, buf, buf.Length) || buf[0] != ReportId) return null;
-                int v = buf[PercentOffset];
-                return v <= 100 ? (int?)v : null;
+                if (caps.UsagePage != UsagePage || caps.InputLen != ReportLength || caps.OutputLen != ReportLength) return null;
             }
+            using (var h = CreateFile(path, ReadWrite, 3, IntPtr.Zero, 3, Overlapped, IntPtr.Zero))
+            {
+                if (h.IsInvalid) return null;
+                try
+                {
+                    using (var device = new FileStream(h, FileAccess.ReadWrite, ReportLength, true)) return Ask(device);
+                }
+                catch (IOException) { return null; } // the dongle was unplugged
+            }
+        }
+
+        static int? Ask(FileStream device)
+        {
+            byte seq = ++sequence;
+            var request = new byte[ReportLength];
+            new byte[]
+            {
+                0xC8, 0x03, 0x14, 0, 0x2E, 0x0E, 0, 0, 0, 0,
+                0xDA, 0xDA, 0xDA, 0xDA, 0, 0x07, seq, 0x88, 0x10, 0, 0, 0, 0, (byte)(0x07 ^ seq ^ 0x88 ^ 0x10)
+            }.CopyTo(request, 0);
+            var reply = new byte[ReportLength];
+            var pending = device.BeginRead(reply, 0, ReportLength, null, null);
+            device.Write(request, 0, ReportLength);
+            device.Flush();
+            var end = DateTime.UtcNow.AddMilliseconds(TimeoutMs);
+            while (true)
+            {
+                int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+                if (left <= 0 || !pending.AsyncWaitHandle.WaitOne(left)) return null;
+                device.EndRead(pending);
+                if (IsBatteryReply(reply, seq)) return reply[18] > 0 && reply[18] <= 100 ? (int?)reply[18] : null;
+                pending = device.BeginRead(reply, 0, ReportLength, null, null);
+            }
+        }
+
+        static bool IsBatteryReply(byte[] r, byte seq)
+        {
+            return r[0] == 0xC8 && r[8] == 0xDA && r[9] == 0xDA && r[10] == 0xDA && r[11] == 0xDA
+                && r[14] == seq && r[15] == 0x80 && r[16] == 0x10;
         }
     }
 }
