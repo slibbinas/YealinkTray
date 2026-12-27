@@ -63,6 +63,7 @@ namespace YealinkTray
         const string RunValue = "YealinkTray";
 
         readonly IMMDeviceEnumerator enumerator;
+        readonly SynchronizationContext ui;
         readonly NotificationClient notifications;
         readonly NotifyIcon tray;
         readonly ContextMenuStrip menu = new ContextMenuStrip();
@@ -71,6 +72,7 @@ namespace YealinkTray
         int? battery;
         readonly StatusPopup popup = new StatusPopup();
         List<Preset> presets = PresetStore.Load();
+        SoundCheck check;
         PresetsForm presetsForm;
         AboutForm aboutForm;
         Icon currentIcon;
@@ -79,13 +81,15 @@ namespace YealinkTray
         {
             enumerator = CoreAudio.CreateEnumerator();
             debounce.Tick += delegate { debounce.Stop(); Refresh(); };
-            notifications = new NotificationClient(SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext(),
+            ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+            notifications = new NotificationClient(ui,
                 delegate { debounce.Stop(); debounce.Start(); });
             enumerator.RegisterEndpointNotificationCallback(notifications);
 
             tray = new NotifyIcon { ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += delegate { NextPreset(); };
             menu.Opening += delegate { BuildMenu(); };
+            popup.VisibleChanged += delegate { if (!popup.Visible) CancelCheck(); };
             SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
             batteryTimer.Tick += delegate { UpdateBattery(); };
             batteryTimer.Start();
@@ -133,23 +137,34 @@ namespace YealinkTray
             tray.Icon = currentIcon;
             Icons.Release(old);
 
-            SetTooltip((active != null ? active.Name + "\n" : "") + Status(render, capture));
+            SetTooltip((active != null ? active.Name + "\n" : "") + "Output: " + Short(render) + "\nMicrophone: " + Short(capture)
+                + (battery.HasValue ? "\nHeadset battery: " + battery.Value + "%" : ""));
         }
 
-        string Status(AudioDevice render, AudioDevice capture)
-        {
-            return "Output: " + Short(render) + "\nMicrophone: " + Short(capture)
-                + (battery.HasValue ? "\nHeadset battery: " + battery.Value + "%" : "");
-        }
-
-        // After a switch: a popup with the same text as the tray tooltip.
+        // After a switch: a popup with the devices, then the sound check.
         void ShowStatus(string warning)
         {
             var render = CurrentRender();
             var capture = CurrentCapture();
             var active = ActivePreset(render, capture);
-            popup.ShowText((active != null ? active.Name + "\n" : "")
-                + (warning != null ? warning + "\n" : "") + Status(render, capture));
+            CancelCheck();
+            // With a device missing, the beep would come from a device the preset does not name.
+            bool checking = PresetStore.SoundCheck && warning == null && render != null && capture != null;
+            popup.ShowStatus(active != null ? active.Name : null, warning, render, capture,
+                battery.HasValue ? "Battery " + battery.Value + "%" : null, checking);
+            if (checking) check = new SoundCheck(render.Id, capture.Id, OnCheck);
+        }
+
+        // Comes from the check's thread; a step of an already cancelled check is dropped.
+        void OnCheck(SoundCheck sender, CheckStep step, bool played, double db)
+        {
+            ui.Post(delegate { if (sender == check) popup.ShowCheck(step, played, db); }, null);
+        }
+
+        void CancelCheck()
+        {
+            if (check != null) check.Cancel();
+            check = null;
         }
 
         void UpdateBattery()
@@ -222,6 +237,7 @@ namespace YealinkTray
             menu.Items.Add(DeviceSubmenu("Microphone", EDataFlow.Capture, capture));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("Start with Windows", null, delegate { SetAutostart(!AutostartEnabled()); }) { Checked = AutostartEnabled() });
+            menu.Items.Add(new ToolStripMenuItem("Sound check after switching", null, delegate { ToggleSoundCheck(); }) { Checked = PresetStore.SoundCheck });
             menu.Items.Add(new ToolStripMenuItem("Windows sound settings", null, delegate { Process.Start("ms-settings:sound"); }));
             menu.Items.Add(new ToolStripMenuItem("About YealinkTray", null, delegate { ShowAbout(); }));
             menu.Items.Add(new ToolStripMenuItem("Exit", null, delegate { Exit(); }));
@@ -239,6 +255,12 @@ namespace YealinkTray
                 });
             }
             return sub;
+        }
+
+        void ToggleSoundCheck()
+        {
+            PresetStore.SoundCheck = !PresetStore.SoundCheck;
+            PresetStore.Save(presets);
         }
 
         void ShowAbout()
@@ -271,13 +293,7 @@ namespace YealinkTray
             Refresh();
         }
 
-        static string Short(AudioDevice d)
-        {
-            if (d == null) return "none";
-            int open = d.Name.IndexOf('(');
-            if (open > 0 && d.Name.EndsWith(")")) return d.Name.Substring(open + 1, d.Name.Length - open - 2);
-            return d.Name;
-        }
+        static string Short(AudioDevice d) { return d == null ? "none" : d.ShortName; }
 
         // .NET Framework limits NotifyIcon.Text to 63 characters; Windows allows 127.
         void SetTooltip(string text)
@@ -311,6 +327,7 @@ namespace YealinkTray
             enumerator.UnregisterEndpointNotificationCallback(notifications);
             tray.Visible = false;
             tray.Dispose();
+            CancelCheck();
             popup.Dispose();
             Icons.Release(currentIcon);
             ExitThread();

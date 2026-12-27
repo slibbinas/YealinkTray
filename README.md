@@ -15,6 +15,9 @@ Yealink headset connected through the Yealink BT51 USB dongle.
   current devices match no preset.
 - **Double-click** the icon to cycle through the presets marked "Double-click cycle". A small popup shows
   the new preset, its devices and the headset battery.
+- **Sound check** after a switch: a quiet beep plays through the new output, then the popup asks you to say
+  something and shows whether the microphone hears you. Only the loudness is measured, nothing is recorded. Turn it off in the
+  right-click menu.
 - **Headset battery** (Yealink BT51 dongle, tested with a BH71 Pro) in the tooltip, refreshed every minute.
   No Yealink software needs to be running.
 - Right-click menu: presets, manual output and microphone choice, start with Windows, Windows sound

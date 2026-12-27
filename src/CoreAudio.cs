@@ -89,6 +89,10 @@ namespace YealinkTray
     {
         public string Id;
         public string Name;
+        public string ShortName; // for the tooltip: "Yealink BT51", "LEN P24h-20", "PC microphone"
+        public string Kind;      // for the popup: "Headset", "Monitor", "PC"
+        public string Model;     // and under it: "Yealink BT51", "LEN P24h-20", "Built-in"
+        public string Icon;      // a character of the Windows icon font
         public EDataFlow Flow;
         public bool Active;
     }
@@ -98,9 +102,14 @@ namespace YealinkTray
         const int DEVICE_STATE_ACTIVE = 1;
         const int DEVICE_STATE_KNOWN = 1 | 2 | 8; // active, disabled, unplugged (not NOTPRESENT)
         const int STGM_READ = 0;
-        const ushort VT_LPWSTR = 31;
-        static readonly PropertyKey FriendlyName =
-            new PropertyKey(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 14);
+        const ushort VT_LPWSTR = 31, VT_UI4 = 19;
+        const int FORM_SPEAKERS = 1, FORM_HEADPHONES = 3, FORM_MICROPHONE = 4, FORM_HEADSET = 5, FORM_DISPLAY = 9;
+        static readonly Guid DeviceProperties = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0");
+        static readonly PropertyKey FriendlyName = new PropertyKey(DeviceProperties, 14);
+        static readonly PropertyKey EndpointName = new PropertyKey(DeviceProperties, 2);
+        static readonly PropertyKey Bus = new PropertyKey(DeviceProperties, 24);
+        static readonly PropertyKey AdapterName = new PropertyKey(new Guid("B3F8FA53-0004-438E-9003-51A46E139BFC"), 6);
+        static readonly PropertyKey FormFactor = new PropertyKey(new Guid("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E"), 0);
 
         [DllImport("ole32.dll")]
         static extern int PropVariantClear(ref PropVariant pv);
@@ -156,20 +165,51 @@ namespace YealinkTray
             if (d.GetId(out id) != 0) return null;
             int state;
             d.GetState(out state);
-            var ad = new AudioDevice { Id = id, Name = id, Flow = flow, Active = state == DEVICE_STATE_ACTIVE };
+            var ad = new AudioDevice { Id = id, Name = id, ShortName = id, Kind = id, Flow = flow, Active = state == DEVICE_STATE_ACTIVE };
             IPropertyStore ps;
             if (d.OpenPropertyStore(STGM_READ, out ps) == 0)
             {
-                var key = FriendlyName;
-                PropVariant pv;
-                if (ps.GetValue(ref key, out pv) == 0)
-                {
-                    if (pv.vt == VT_LPWSTR) ad.Name = Marshal.PtrToStringUni(pv.ptr);
-                    PropVariantClear(ref pv);
-                }
+                Describe(ad, ps);
                 Marshal.ReleaseComObject(ps);
             }
             return ad;
+        }
+
+        static object Read(IPropertyStore ps, PropertyKey key)
+        {
+            PropVariant pv;
+            if (ps.GetValue(ref key, out pv) != 0) return null;
+            object value = null;
+            if (pv.vt == VT_LPWSTR) value = Marshal.PtrToStringUni(pv.ptr);
+            else if (pv.vt == VT_UI4) value = (int)pv.ptr.ToInt64();
+            PropVariantClear(ref pv);
+            return value;
+        }
+
+        // Windows names built-in devices and monitors after their driver, which says nothing to the user.
+        static void Describe(AudioDevice ad, IPropertyStore ps)
+        {
+            ad.Name = Read(ps, FriendlyName) as string ?? ad.Id;
+            var endpoint = Read(ps, EndpointName) as string ?? ad.Name;
+            var adapter = Read(ps, AdapterName) as string ?? ad.Name;
+            var bus = Read(ps, Bus) as string;
+            int form = Read(ps, FormFactor) as int? ?? -1;
+            bool builtIn = (bus == "HDAUDIO" || bus == "INTELAUDIO") && !adapter.Contains("Bluetooth");
+
+            if (form == FORM_DISPLAY) Set(ad, endpoint, "Monitor", endpoint, "\uE7F4");
+            else if (builtIn && form == FORM_SPEAKERS) Set(ad, "PC speakers", "PC", "Built-in", "\uE7F8");
+            else if (builtIn && form == FORM_MICROPHONE) Set(ad, "PC microphone", "PC", "Built-in", "\uE7F8");
+            else if (form == FORM_HEADSET) Set(ad, adapter, "Headset", adapter, "\uE95B");
+            else if (form == FORM_HEADPHONES) Set(ad, adapter, "Headphones", adapter, "\uE7F6");
+            else Set(ad, adapter, adapter, endpoint, ad.Flow == EDataFlow.Render ? "\uE767" : "\uE720");
+        }
+
+        static void Set(AudioDevice ad, string shortName, string kind, string model, string icon)
+        {
+            ad.ShortName = shortName;
+            ad.Kind = kind;
+            ad.Model = model;
+            ad.Icon = icon;
         }
 
         // Makes the device the default for all three roles: Console, Multimedia and Communications.

@@ -62,7 +62,11 @@ namespace YealinkTray
     static class PresetStore
     {
         const string Prefix = "preset=";
+        const string SoundCheckPrefix = "soundcheck=";
         static readonly string FilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.ini");
+
+        // Beep and listen to the microphone after a switch.
+        public static bool SoundCheck = true;
 
         public static List<Preset> Load()
         {
@@ -70,6 +74,7 @@ namespace YealinkTray
             if (!File.Exists(FilePath)) return list;
             foreach (var line in File.ReadAllLines(FilePath))
             {
+                if (line.StartsWith(SoundCheckPrefix)) SoundCheck = line != SoundCheckPrefix + "0";
                 if (!line.StartsWith(Prefix)) continue;
                 var f = line.Substring(Prefix.Length).Split('\t');
                 Glyph icon;
@@ -88,7 +93,7 @@ namespace YealinkTray
 
         public static void Save(List<Preset> presets)
         {
-            var lines = new List<string>();
+            var lines = new List<string> { SoundCheckPrefix + (SoundCheck ? "1" : "0") };
             foreach (var p in presets)
                 lines.Add(Prefix + Clean(p.Name) + "\t" + p.RenderId + "\t" + p.CaptureId + "\t" + (p.Cycle ? "1" : "0") + "\t" + p.Icon + "\t" + p.Color
                     + "\t" + Clean(p.RenderName) + "\t" + Clean(p.CaptureName));
