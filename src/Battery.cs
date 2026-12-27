@@ -107,7 +107,10 @@ namespace YealinkTray
                 {
                     using (var device = new FileStream(h, FileAccess.ReadWrite, ReportLength, true)) return Ask(device);
                 }
-                catch (IOException) { return null; } // the dongle was unplugged
+                // The dongle was unplugged during the request: Windows reports it in one of these three ways.
+                catch (IOException) { return null; }
+                catch (UnauthorizedAccessException) { return null; }
+                catch (OperationCanceledException) { return null; }
             }
         }
 
