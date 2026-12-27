@@ -68,8 +68,10 @@ namespace YealinkTray
         readonly NotifyIcon tray;
         readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly System.Windows.Forms.Timer debounce = new System.Windows.Forms.Timer { Interval = 150 };
-        readonly System.Windows.Forms.Timer batteryTimer = new System.Windows.Forms.Timer { Interval = 60000 };
+        const int BatteryMs = 60000, BatteryRetryMs = 5000;
+        readonly System.Windows.Forms.Timer batteryTimer = new System.Windows.Forms.Timer { Interval = BatteryMs };
         int? battery;
+        bool batteryBusy, batteryAgain;
         readonly StatusPopup popup = new StatusPopup();
         List<Preset> presets = PresetStore.Load();
         SoundCheck check;
@@ -80,7 +82,7 @@ namespace YealinkTray
         public TrayApp()
         {
             enumerator = CoreAudio.CreateEnumerator();
-            debounce.Tick += delegate { debounce.Stop(); Refresh(); };
+            debounce.Tick += delegate { debounce.Stop(); Refresh(); UpdateBattery(); };
             ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             notifications = new NotificationClient(ui,
                 delegate { debounce.Stop(); debounce.Start(); });
@@ -92,7 +94,6 @@ namespace YealinkTray
             popup.VisibleChanged += delegate { if (!popup.Visible) CancelCheck(); };
             SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
             batteryTimer.Tick += delegate { UpdateBattery(); };
-            batteryTimer.Start();
             Refresh();
             UpdateBattery();
         }
@@ -174,13 +175,32 @@ namespace YealinkTray
             check = null;
         }
 
+        // Every minute, and right after the audio devices change. While the headset is in use but does not answer
+        // (switched off, or still connecting to the dongle), every few seconds.
         void UpdateBattery()
         {
+            if (batteryBusy)
+            {
+                batteryAgain = true;
+                return;
+            }
+            batteryBusy = true;
+            batteryTimer.Stop();
             // The headset can take a second to answer, or not answer at all.
             ThreadPool.QueueUserWorkItem(delegate
             {
                 int? percent = Battery.ReadPercent();
-                ui.Post(delegate { battery = percent; Refresh(); }, null);
+                ui.Post(delegate
+                {
+                    batteryBusy = false;
+                    battery = percent;
+                    Refresh();
+                    batteryTimer.Interval = !percent.HasValue && HeadsetInUse(CurrentRender(), CurrentCapture()) ? BatteryRetryMs : BatteryMs;
+                    batteryTimer.Start();
+                    if (!batteryAgain) return;
+                    batteryAgain = false;
+                    UpdateBattery();
+                }, null);
             });
         }
 
