@@ -82,8 +82,8 @@ namespace YealinkTray
         }
 
         // Shows the devices above the mouse pointer (where the tray icon is), in the system light or dark theme.
-        // Everything but check may be null. With check, the popup stays open until ShowCheck brings the result.
-        public void ShowStatus(string title, string warning, AudioDevice output, AudioDevice microphone, string battery, bool check)
+        // Title, warning, devices and battery may be null. With check, the popup stays open until ShowCheck brings the result.
+        public void ShowStatus(string title, string warning, AudioDevice output, AudioDevice microphone, string battery, bool headsetOff, bool check)
         {
             this.title = title;
             this.output = output;
@@ -92,8 +92,8 @@ namespace YealinkTray
             checking = check;
             message = check ? "Playing a beep…" : warning;
             messageTone = check ? Tone.Active : Tone.Bad;
-            outputTone = check ? Tone.Active : Tone.Idle;
-            microphoneTone = Tone.Idle;
+            outputTone = check ? Tone.Active : headsetOff && AudioDevice.IsYealink(output) ? Tone.Bad : Tone.Idle;
+            microphoneTone = headsetOff && AudioDevice.IsYealink(microphone) ? Tone.Bad : Tone.Idle;
             litBars = 0;
             light = SystemLight();
             BackColor = light ? Color.FromArgb(249, 249, 249) : Color.FromArgb(43, 43, 43);

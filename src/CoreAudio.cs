@@ -95,6 +95,8 @@ namespace YealinkTray
         public string Icon;      // a character of the Windows icon font
         public EDataFlow Flow;
         public bool Active;
+
+        public static bool IsYealink(AudioDevice d) { return d != null && d.ShortName.StartsWith("Yealink"); }
     }
 
     static class CoreAudio

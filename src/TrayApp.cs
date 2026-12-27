@@ -70,8 +70,9 @@ namespace YealinkTray
         readonly System.Windows.Forms.Timer debounce = new System.Windows.Forms.Timer { Interval = 150 };
         const int BatteryMs = 60000, BatteryRetryMs = 5000;
         readonly System.Windows.Forms.Timer batteryTimer = new System.Windows.Forms.Timer { Interval = BatteryMs };
-        int? battery;
+        HeadsetStatus headset = HeadsetStatus.Unknown;
         bool batteryBusy, batteryAgain;
+        Action afterBattery;
         readonly StatusPopup popup = new StatusPopup();
         List<Preset> presets = PresetStore.Load();
         SoundCheck check;
@@ -127,10 +128,10 @@ namespace YealinkTray
             var capture = CurrentCapture();
             var active = ActivePreset(render, capture);
 
-            // The active preset's icon; a gray speaker when the devices match no preset.
+            // The active preset's icon, gray while its headset is off; a gray speaker when the devices match no preset.
             int size = SystemInformation.SmallIconSize.Width;
             var bmp = active != null
-                ? Icons.Draw(active.Icon, Icons.ColorByName(active.Color).Color, size)
+                ? Icons.Draw(active.Icon, HeadsetOff(render, capture) ? Icons.NeutralColor : Icons.ColorByName(active.Color).Color, size)
                 : Icons.Draw(Glyph.Speaker, Icons.NeutralColor, size);
 
             var old = currentIcon;
@@ -140,26 +141,46 @@ namespace YealinkTray
             Icons.Release(old);
 
             SetTooltip((active != null ? active.Name + "\n" : "") + "Output: " + Short(render) + "\nMicrophone: " + Short(capture)
-                + (HeadsetInUse(render, capture) && battery.HasValue ? "\nHeadset battery: " + battery.Value + "%" : ""));
+                + (HeadsetOff(render, capture) ? "\nHeadset is off"
+                    : HeadsetInUse(render, capture) && headset.Percent.HasValue ? "\nHeadset battery: " + headset.Percent + "%" : ""));
         }
 
-        // The battery is shown only while the output or the microphone goes through the Yealink headset.
+        // The headset state is shown only while the output or the microphone goes through the Yealink headset.
         static bool HeadsetInUse(AudioDevice render, AudioDevice capture)
         {
-            return (render != null && render.ShortName.StartsWith("Yealink")) || (capture != null && capture.ShortName.StartsWith("Yealink"));
+            return AudioDevice.IsYealink(render) || AudioDevice.IsYealink(capture);
         }
 
-        // After a switch: a popup with the devices, then the sound check.
+        bool HeadsetOff(AudioDevice render, AudioDevice capture)
+        {
+            return headset == HeadsetStatus.Off && HeadsetInUse(render, capture);
+        }
+
+        // After a switch: a popup with the devices, then the sound check. With the headset in use, first asks
+        // whether it is on.
         void ShowStatus(string warning)
+        {
+            CancelCheck();
+            afterBattery = null;
+            if (HeadsetInUse(CurrentRender(), CurrentCapture()))
+            {
+                afterBattery = delegate { ShowPopup(warning); };
+                UpdateBattery();
+            }
+            else ShowPopup(warning);
+        }
+
+        void ShowPopup(string warning)
         {
             var render = CurrentRender();
             var capture = CurrentCapture();
             var active = ActivePreset(render, capture);
-            CancelCheck();
+            bool off = HeadsetOff(render, capture);
+            if (off && warning == null) warning = "Headset is off";
             // With a device missing, the beep would come from a device the preset does not name.
             bool checking = PresetStore.SoundCheck && warning == null && render != null && capture != null;
             popup.ShowStatus(active != null ? active.Name : null, warning, render, capture,
-                HeadsetInUse(render, capture) && battery.HasValue ? "Battery " + battery.Value + "%" : null, checking);
+                HeadsetInUse(render, capture) && headset.Percent.HasValue ? "Battery " + headset.Percent + "%" : null, off, checking);
             if (checking) check = new SoundCheck(render.Id, capture.Id, OnCheck);
         }
 
@@ -189,14 +210,17 @@ namespace YealinkTray
             // The headset can take a second to answer, or not answer at all.
             ThreadPool.QueueUserWorkItem(delegate
             {
-                int? percent = Battery.ReadPercent();
+                var status = Battery.Read();
                 ui.Post(delegate
                 {
                     batteryBusy = false;
-                    battery = percent;
+                    headset = status;
                     Refresh();
-                    batteryTimer.Interval = !percent.HasValue && HeadsetInUse(CurrentRender(), CurrentCapture()) ? BatteryRetryMs : BatteryMs;
+                    batteryTimer.Interval = !status.Percent.HasValue && HeadsetInUse(CurrentRender(), CurrentCapture()) ? BatteryRetryMs : BatteryMs;
                     batteryTimer.Start();
+                    var show = afterBattery;
+                    afterBattery = null;
+                    if (show != null) show();
                     if (!batteryAgain) return;
                     batteryAgain = false;
                     UpdateBattery();

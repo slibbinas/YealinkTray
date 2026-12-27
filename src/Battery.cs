@@ -9,6 +9,19 @@ using Microsoft.Win32.SafeHandles;
 
 namespace YealinkTray
 {
+    // What the headset answers through the dongle.
+    sealed class HeadsetStatus
+    {
+        // No BT51 dongle, or it could not be asked: nothing is known about the headset.
+        public static readonly HeadsetStatus Unknown = new HeadsetStatus(null);
+        // The dongle is there, but the headset does not answer: switched off or out of range.
+        public static readonly HeadsetStatus Off = new HeadsetStatus(null);
+
+        public readonly int? Percent;
+
+        public HeadsetStatus(int? percent) { Percent = percent; }
+    }
+
     static class Battery
     {
         const ushort VendorId = 0x6993;
@@ -44,8 +57,8 @@ namespace YealinkTray
         [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr s);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr sec, uint c, uint f, IntPtr t);
 
-        // Percent 1-100, or null when the dongle or the headset does not answer. Can take a second: not for the UI thread.
-        public static int? ReadPercent()
+        // Can take a second: not for the UI thread.
+        public static HeadsetStatus Read()
         {
             Guid hid;
             HidD_GetHidGuid(out hid);
@@ -55,11 +68,11 @@ namespace YealinkTray
                 for (int i = 0; ; i++)
                 {
                     var d = new SP_DEVICE_INTERFACE_DATA { cbSize = Marshal.SizeOf(typeof(SP_DEVICE_INTERFACE_DATA)) };
-                    if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref hid, i, ref d)) return null;
+                    if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref hid, i, ref d)) return HeadsetStatus.Unknown;
                     string path = InterfacePath(set, ref d);
                     if (path == null) continue;
-                    int? percent = TryRead(path);
-                    if (percent.HasValue) return percent;
+                    var status = TryRead(path);
+                    if (status != HeadsetStatus.Unknown) return status;
                 }
             }
             finally
@@ -85,36 +98,36 @@ namespace YealinkTray
             }
         }
 
-        static int? TryRead(string path)
+        static HeadsetStatus TryRead(string path)
         {
             // Opened without read/write access: attributes and caps do not need it.
             using (var h = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
             {
-                if (h.IsInvalid) return null;
+                if (h.IsInvalid) return HeadsetStatus.Unknown;
                 var attr = new HIDD_ATTRIBUTES { Size = Marshal.SizeOf(typeof(HIDD_ATTRIBUTES)) };
-                if (!HidD_GetAttributes(h, ref attr) || attr.VendorID != VendorId || attr.ProductID != ProductId) return null;
+                if (!HidD_GetAttributes(h, ref attr) || attr.VendorID != VendorId || attr.ProductID != ProductId) return HeadsetStatus.Unknown;
                 IntPtr pp;
-                if (!HidD_GetPreparsedData(h, out pp)) return null;
+                if (!HidD_GetPreparsedData(h, out pp)) return HeadsetStatus.Unknown;
                 HIDP_CAPS caps;
                 HidP_GetCaps(pp, out caps);
                 HidD_FreePreparsedData(pp);
-                if (caps.UsagePage != UsagePage || caps.InputLen != ReportLength || caps.OutputLen != ReportLength) return null;
+                if (caps.UsagePage != UsagePage || caps.InputLen != ReportLength || caps.OutputLen != ReportLength) return HeadsetStatus.Unknown;
             }
             using (var h = CreateFile(path, ReadWrite, 3, IntPtr.Zero, 3, Overlapped, IntPtr.Zero))
             {
-                if (h.IsInvalid) return null;
+                if (h.IsInvalid) return HeadsetStatus.Unknown;
                 try
                 {
                     using (var device = new FileStream(h, FileAccess.ReadWrite, ReportLength, true)) return Ask(device);
                 }
                 // The dongle was unplugged during the request: Windows reports it in one of these three ways.
-                catch (IOException) { return null; }
-                catch (UnauthorizedAccessException) { return null; }
-                catch (OperationCanceledException) { return null; }
+                catch (IOException) { return HeadsetStatus.Unknown; }
+                catch (UnauthorizedAccessException) { return HeadsetStatus.Unknown; }
+                catch (OperationCanceledException) { return HeadsetStatus.Unknown; }
             }
         }
 
-        static int? Ask(FileStream device)
+        static HeadsetStatus Ask(FileStream device)
         {
             byte seq = ++sequence;
             var request = new byte[ReportLength];
@@ -131,9 +144,9 @@ namespace YealinkTray
             while (true)
             {
                 int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
-                if (left <= 0 || !pending.AsyncWaitHandle.WaitOne(left)) return null;
+                if (left <= 0 || !pending.AsyncWaitHandle.WaitOne(left)) return HeadsetStatus.Off;
                 device.EndRead(pending);
-                if (IsBatteryReply(reply, seq)) return reply[18] > 0 && reply[18] <= 100 ? (int?)reply[18] : null;
+                if (IsBatteryReply(reply, seq)) return new HeadsetStatus(reply[18]);
                 pending = device.BeginRead(reply, 0, ReportLength, null, null);
             }
         }

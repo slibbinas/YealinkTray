@@ -20,6 +20,8 @@ Yealink headset connected through the Yealink BT51 USB dongle.
   right-click menu.
 - **Headset battery** (Yealink BT51 dongle, tested with a BH71 Pro) in the tooltip, refreshed every minute.
   Shown only while the headset is in use as the output or the microphone.
+  When the headset is switched off or out of range, the icon turns gray and the tooltip and the popup say
+  "Headset is off". Windows itself still shows the headset as connected, because it only sees the dongle.
   No Yealink software needs to be running.
 - Right-click menu: presets, manual output and microphone choice, start with Windows, Windows sound
   settings, About.
